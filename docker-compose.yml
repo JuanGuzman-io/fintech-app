@@ -1,0 +1,55 @@
+services:
+  db_sql:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - fintech_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  db_nosql:
+    image: mongo:6
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - fintech_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    depends_on:
+      db_sql:
+        condition: service_healthy
+      db_nosql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: db_sql
+      DB_PORT: 5432
+      DB_NAME: fintechdb
+      DB_USER: ${POSTGRES_USER}
+      DB_PASS: ${POSTGRES_PASSWORD}
+      MONGO_URI: mongodb://db_nosql:27017/fintechaudit
+    ports:
+      - "8080:8080"
+    networks:
+      - fintech_net
+
+volumes:
+  postgres_data:
+  mongo_data:
+
+networks:
+  fintech_net:
